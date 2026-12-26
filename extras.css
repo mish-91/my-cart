@@ -1,0 +1,24 @@
+/* SIDE PANELS */
+.layout { display: flex; justify-content: center; align-items: flex-start; }
+.layout > .app { flex: 1; min-width: 0; }
+.side { display: none; width: 100%; max-width: 640px; padding: 18px 24px 40px; }
+.side h2 { font-size: 18px; margin-bottom: 12px; }
+.tabs { flex-wrap: wrap; }
+.picks { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.picks .qchip.on { background: #111827; border-color: #111827; color: #fff; }
+.slink { display: flex; justify-content: space-between; gap: 8px; text-decoration: none; color: var(--text); }
+.slink span:last-child { color: var(--blue); font-size: 13px; white-space: nowrap; }
+.note { font-size: 13px; color: var(--muted); line-height: 1.5; margin-bottom: 10px; }
+.side summary { cursor: pointer; font-weight: 600; }
+.side details ul, .side details ol { margin: 10px 0 10px 18px; font-size: 13px; line-height: 1.6; }
+
+@media (max-width: 1099px) {
+  .layout { flex-direction: column; align-items: center; }
+  .layout > .app { width: 100%; flex: none; }
+  body[data-view="stores"] .app, body[data-view="cuisine"] .app { min-height: 0; padding-bottom: 0; }
+  body[data-view="stores"] #side-stores, body[data-view="cuisine"] #side-cuisine { display: block; }
+}
+@media (min-width: 1100px) {
+  .tab.narrow { display: none; }
+  .side { display: block; flex: 0 0 280px; max-height: 100vh; overflow-y: auto; position: sticky; top: 0; padding: 28px 16px; }
+}
