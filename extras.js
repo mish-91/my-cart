@@ -188,3 +188,69 @@ window.matchMedia('(min-width: 1100px)').addEventListener('change', e => {
 
 renderStores();
 renderRecipes();
+
+// ---- My recipes: paste a link and ingredients ----
+let mine = [];
+try { mine = JSON.parse(localStorage.getItem('ss_recipes')) || []; } catch (e) {}
+const storeMine = () => localStorage.setItem('ss_recipes', JSON.stringify(mine));
+
+const UNITS = '(?:kg|g|grams?|ml|l|litres?|cups?|tbsp|tablespoons?|tsp|teaspoons?|cloves?|cans?|tins?|packets?|bunch(?:es)?|pinch(?:es)?|slices?|handfuls?|sprigs?|oz|lb)';
+const tidy = line => line
+  .replace(/^[^\p{L}\p{N}½¼¾⅓⅔(]+/u, '')
+  .replace(/\([^)]*\)/g, '')
+  .replace(/^(?:[\d½¼¾⅓⅔.\/\s–-]|x\s)+/i, '')
+  .replace(new RegExp('^' + UNITS + '\\b\\.?\\s*(?:of\\s+)?', 'i'), '')
+  .split(',')[0].replace(/\bto (taste|serve)\b.*/i, '').replace(/\band\b/gi, '&').trim();
+
+document.getElementById('side-cuisine').insertAdjacentHTML('beforeend', `
+  <div class="pcard">
+    <h2>My recipes</h2>
+    <div class="ff"><input type="text" id="r-name" placeholder="Recipe name"></div>
+    <div class="ff"><input type="text" id="r-link" placeholder="Paste the recipe link (optional)"></div>
+    <div class="ff"><textarea id="r-ings" placeholder="Paste the ingredients, one per line"></textarea></div>
+    <button class="btn b-pri b-sm" id="r-check">Check ingredients</button>
+    <div id="r-ticks"></div>
+  </div>
+  <div id="r-saved"></div>`);
+const el = id => document.getElementById(id);
+
+function showTicks() {
+  const names = el('r-ings').value.split('\n').filter(l => !l.trim().endsWith(':')).map(tidy).filter(n => n && n.toLowerCase() !== 'water');
+  if (!names.length) { notify('Paste some ingredients first', 'err'); return; }
+  el('r-ticks').innerHTML = `<p class="note" style="margin-top:12px">Untick what you don't need. You can edit any name.</p>` +
+    names.map(n => `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="checkbox" style="width:auto" ${has(n) ? '' : 'checked'}><input type="text" value="${escHtml(n)}"></div>`).join('') +
+    '<div class="picks"><button class="btn b-pri b-sm" id="r-add">Add ticked to list</button><button class="btn b-ghost b-sm" id="r-save">Save recipe</button></div>';
+  el('r-add').onclick = () => {
+    const add = [...el('r-ticks').querySelectorAll('[type=checkbox]:checked')].map(c => c.nextElementSibling.value.replace(/[,;]/g, ' ').trim()).filter(Boolean);
+    if (!add.length) { notify('Nothing ticked', 'err'); return; }
+    parseAndAddItems(add.join('\n'));
+    items = items.map(i => /coconut|stock|curry|gravy|noodles/i.test(i.name) ? { ...i, category: 'pantry' } : i);
+    save(); render();
+  };
+  el('r-save').onclick = () => {
+    const name = el('r-name').value.trim();
+    if (!name) { notify('Give the recipe a name', 'err'); return; }
+    const recipe = { name, link: el('r-link').value.trim(), ings: el('r-ings').value };
+    mine = [recipe, ...mine.filter(r => r.name !== name)];
+    storeMine(); showSaved(); notify('✓ Recipe saved');
+  };
+}
+
+function showSaved() {
+  el('r-saved').innerHTML = mine.map(r => `<div class="pcard"><div class="pname">${escHtml(r.name)}</div>
+    <div class="picks" style="margin:8px 0 0"><button class="qchip use">Ingredients</button>
+    ${/^https?:\/\//i.test(r.link) ? `<a class="qchip" style="text-decoration:none" target="_blank" rel="noopener" href="${escHtml(r.link)}">Open recipe</a>` : ''}
+    <button class="qchip del">Delete</button></div></div>`).join('');
+  el('r-saved').querySelectorAll('.pcard').forEach((card, n) => {
+    card.querySelector('.use').onclick = () => {
+      el('r-name').value = mine[n].name; el('r-link').value = mine[n].link; el('r-ings').value = mine[n].ings;
+      showTicks(); el('r-name').scrollIntoView({ block: 'center' });
+    };
+    card.querySelector('.del').onclick = () => {
+      if (confirm('Delete this recipe?')) { mine.splice(n, 1); storeMine(); showSaved(); }
+    };
+  });
+}
+
+el('r-check').onclick = showTicks;
+showSaved();
