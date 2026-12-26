@@ -75,34 +75,67 @@ const RECIPES = {
     ['Halloumi veggie tray bake', 40, '250g|halloumi;2|zucchini;2|capsicum;1|red onion;400g|chickpeas;2 tbsp|olive oil', ['Heat oven to 200°C.', 'Roast chopped veg and chickpeas with oil for 20 minutes.', 'Add sliced halloumi and roast 10 more.']],
   ],
 };
-let cuisine = null;
+let cuisine = 'All';
+const openRecipes = new Set();
+
+// general words on your list that can stand in for a recipe ingredient
+const ALSO = {
+  chicken: ['chicken thigh', 'chicken breast'], mince: ['beef mince', 'pork mince'],
+  rice: ['jasmine rice', 'basmati rice', 'arborio rice'], pasta: ['spaghetti'],
+  cheese: ['cheddar', 'mozzarella', 'parmesan'], onion: ['brown onion', 'red onion', 'spring onion'],
+  yoghurt: ['greek yoghurt'], yogurt: ['greek yoghurt'], cream: ['thickened cream'], tomato: ['cherry tomatoes'],
+};
+const plain = s => s.toLowerCase().trim().replace(/oes\b/g, 'o').replace(/s\b/g, '');
+
+function has(ingredient) {
+  const want = plain(ingredient);
+  return [...items, ...pantry].some(i => {
+    const got = plain(i.name);
+    if (got === want || (got.endsWith(' ' + want) && got !== 'peanut butter')) return true;
+    return Object.entries(ALSO).some(([k, v]) => got === plain(k) && v.some(x => plain(x) === want));
+  });
+}
 
 function renderRecipes() {
-  picker('cuisine-picker', Object.keys(RECIPES), cuisine, c => { cuisine = c; renderRecipes(); });
+  picker('cuisine-picker', ['All', ...Object.keys(RECIPES)], cuisine, c => { cuisine = c; renderRecipes(); });
   const box = document.getElementById('recipe-list');
-  if (!cuisine) { box.innerHTML = '<p class="note">Pick a style of food to see recipes.</p>'; return; }
-  box.innerHTML = RECIPES[cuisine].map(([name, mins, ings, steps]) => `
-    <details class="pcard"><summary>${name}</summary>
-      <p class="note">${mins} minutes, serves 4</p>
-      <ul>${ings.split(';').map(x => `<li>${x.replace('|', ' ')}</li>`).join('')}</ul>
-      <ol>${steps.map(s => `<li>${s}</li>`).join('')}</ol>
-      <button class="btn b-pri b-sm">Add ingredients to list</button>
+  const found = Object.entries(RECIPES)
+    .filter(([c]) => cuisine === 'All' || c === cuisine)
+    .flatMap(([c, list]) => list.map(([name, mins, ings, steps]) => {
+      const all = ings.split(';').map(x => x.split('|'));
+      const missing = all.filter(x => !has(x[1])).map(x => x[1]);
+      return { c, name, mins, all, steps, missing, got: all.length - missing.length };
+    }))
+    .filter(r => r.got > 0)
+    .sort((x, y) => y.got / y.all.length - x.got / x.all.length)
+    .slice(0, 6);
+  if (!found.length) {
+    box.innerHTML = '<p class="note">No matches yet. Add food to your list or pantry and recipes will appear here.</p>';
+    return;
+  }
+  box.innerHTML = found.map(r => `
+    <details class="pcard" data-name="${r.name}" ${openRecipes.has(r.name) ? 'open' : ''}><summary>${r.name}</summary>
+      <p class="note">${r.c}, ${r.mins} minutes, serves 4<br>You have ${r.got} of ${r.all.length} ingredients${r.missing.length ? '. Still need: ' + r.missing.join(', ') : ''}</p>
+      <ul>${r.all.map(x => `<li>${x.join(' ')}</li>`).join('')}</ul>
+      <ol>${r.steps.map(s => `<li>${s}</li>`).join('')}</ol>
+      ${r.missing.length ? '<button class="btn b-pri b-sm">Add missing ingredients</button>' : ''}
     </details>`).join('');
-  box.querySelectorAll('button').forEach((b, n) => b.onclick = () => {
-    const have = new Set(items.filter(i => !i.checked).map(i => i.name.toLowerCase()));
-    const add = RECIPES[cuisine][n][2].split(';').map(x => x.split('|')[1]).filter(x => !have.has(x));
-    if (!add.length) { notify('Already on your list'); return; }
-    parseAndAddItems(add.join(', '));
-    // keep shelf-stable ingredients out of the cold sections
-    const shelf = /coconut|stock|curry|taco|garam|spaghetti|basmati|jasmine|arborio/;
-    items = items.map(i => shelf.test(i.name.toLowerCase()) ? { ...i, category: 'pantry' } : i);
-    save(); render();
+  box.querySelectorAll('details').forEach((d, n) => {
+    d.ontoggle = () => d.open ? openRecipes.add(d.dataset.name) : openRecipes.delete(d.dataset.name);
+    const btn = d.querySelector('button');
+    if (btn) btn.onclick = () => {
+      parseAndAddItems(found[n].missing.join(', '));
+      // keep shelf-stable ingredients out of the cold sections
+      const shelf = /coconut|stock|curry|taco|garam|spaghetti|basmati|jasmine|arborio/;
+      items = items.map(i => shelf.test(i.name.toLowerCase()) ? { ...i, category: 'pantry' } : i);
+      save(); render();
+    };
   });
 }
 
 // ---- Keep panels in step with the app ----
 const baseRender = render;
-render = function () { baseRender(); renderStores(); };
+render = function () { baseRender(); renderStores(); renderRecipes(); };
 
 const baseSwitchTab = switchTab;
 switchTab = function (t) {
