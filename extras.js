@@ -96,42 +96,80 @@ function has(ingredient) {
   });
 }
 
+RECIPES['Aussie favourites'] = [
+  ['Roast chicken and veg', 90, '1.6kg|whole chicken;800g|potatoes;3|carrots;1|lemons;2 tbsp|olive oil;1 packet|gravy mix', ['Heat oven to 200°C. Chop the vegetables and toss in oil.', 'Put the lemon inside the chicken and roast on the vegetables for about 75 minutes, until the juices run clear.', 'Rest 10 minutes, make gravy and serve.']],
+  ['Baked fish and chips', 35, '600g|fish fillets;750g|frozen chips;100g|breadcrumbs;1|eggs;1|lemons;1|iceberg lettuce', ['Heat oven to 220°C and start the chips.', 'Dip fish in egg, then coat in crumbs.', 'Bake fish for about 15 minutes until it flakes. Serve with lemon and lettuce.']],
+  ['Beef burgers', 25, '500g|beef mince;4|burger buns;4 slices|cheddar;2|tomatoes;1|iceberg lettuce;1|red onion', ['Mix and shape the mince into four patties.', 'Grill or fry until cooked right through, adding cheese at the end.', 'Slice the salad, toast buns and serve.']],
+  ['Sausages and mash', 30, '8|sausages;1kg|potatoes;50g|butter;100ml|milk;2 cups|frozen peas;1 packet|gravy mix', ['Boil chopped potatoes until soft.', 'Fry the sausages until cooked through.', 'Mash potatoes with butter and milk. Simmer peas, make gravy and serve.']],
+  ['Beef stroganoff', 30, '500g|beef steak;250g|mushrooms;1|brown onion;200g|sour cream;2 tbsp|tomato paste;300g|pasta', ['Slice the beef, onion and mushrooms.', 'Brown the beef and set aside, then fry onion and mushrooms.', 'Simmer with paste and a splash of water, stir in beef and sour cream, and serve on pasta.']],
+];
+RECIPES.Italian.push(['Easy flatbread pizza', 20, '4|flatbread;4 tbsp|tomato paste;250g|mozzarella;100g|salami;1|capsicum', ['Heat oven to 220°C and slice the toppings.', 'Spread paste on the bread and add toppings and cheese.', 'Bake about 10 minutes.']]);
+RECIPES.Vietnamese = [['Chicken noodle salad', 25, '500g|chicken breast;200g|rice noodles;1|cucumber;2|carrots;1 bunch|mint;2 tbsp|fish sauce;1|limes', ['Simmer the chicken until cooked through, then shred.', 'Soak the noodles and slice the vegetables.', 'Mix fish sauce, lime and a little sugar, toss and serve.']]];
+
+// weekly themes (suggestions, based on common habits)
+const DAYS = [
+  ['Sun', 'Sunday roast', ['Roast chicken and veg', 'Sausages and mash']],
+  ['Mon', 'Easy start', ['Spaghetti bolognese', 'Chickpea curry', 'Beef stroganoff']],
+  ['Tue', 'Taco Tuesday', ['Beef tacos', 'Chicken quesadillas']],
+  ['Wed', 'Quick Asian', ['Egg fried rice', 'Chicken noodle salad', 'Basil pork stir-fry']],
+  ['Thu', 'Curry night', ['Butter chicken', 'Green chicken curry', 'Chickpea curry']],
+  ['Fri', 'Fakeaway Friday', ['Baked fish and chips', 'Easy flatbread pizza', 'Honey soy chicken']],
+  ['Sat', 'Barbecue and share', ['Beef burgers', 'Greek chicken bowls', 'Halloumi veggie tray bake']],
+];
+let mode = 'By day', day = new Date().getDay();
+const howTo = new Set();
+const icon = s => [[/oven|roast|bake|grill|toast/i, '🔥'], [/slice|chop/i, '🔪'], [/mix|coat|marinate|dip|toss/i, '🥣'], [/simmer|boil|soak|rice/i, '🍲'], [/fry|brown|scramble|cook/i, '🍳']].find(x => x[0].test(s))?.[1] || '🍽️';
+
 function renderRecipes() {
-  picker('cuisine-picker', ['All', ...Object.keys(RECIPES)], cuisine, c => { cuisine = c; renderRecipes(); });
+  picker('cuisine-picker', ['By day', 'From my list'], mode, m => { mode = m; renderRecipes(); });
   const box = document.getElementById('recipe-list');
-  const found = Object.entries(RECIPES)
-    .filter(([c]) => cuisine === 'All' || c === cuisine)
-    .flatMap(([c, list]) => list.map(([name, mins, ings, steps]) => {
-      const all = ings.split(';').map(x => x.split('|'));
-      const missing = all.filter(x => !has(x[1])).map(x => x[1]);
-      return { c, name, mins, all, steps, missing, got: all.length - missing.length };
-    }))
-    .filter(r => r.got > 0)
-    .sort((x, y) => y.got / y.all.length - x.got / x.all.length)
-    .slice(0, 6);
-  if (!found.length) {
-    box.innerHTML = '<p class="note">No matches yet. Add food to your list or pantry and recipes will appear here.</p>';
-    return;
-  }
-  box.innerHTML = found.map(r => `
-    <details class="pcard" data-name="${r.name}" ${openRecipes.has(r.name) ? 'open' : ''}><summary>${r.name}</summary>
-      <p class="note">${r.c}, ${r.mins} minutes, serves 4<br>You have ${r.got} of ${r.all.length} ingredients${r.missing.length ? '. Still need: ' + r.missing.join(', ') : ''}</p>
-      <ul>${r.all.map(x => `<li>${x.join(' ')}</li>`).join('')}</ul>
-      <ol>${r.steps.map(s => `<li>${s}</li>`).join('')}</ol>
-      ${r.missing.length ? '<button class="btn b-pri b-sm">Add missing ingredients</button>' : ''}
+  const all = Object.entries(RECIPES).flatMap(([c, list]) => list.map(([name, mins, ings, steps]) => {
+    const parts = ings.split(';').map(x => x.split('|'));
+    const missing = parts.filter(x => !has(x[1])).map(x => x[1]);
+    return { c, name, mins, parts, steps, missing };
+  }));
+  const share = r => 1 - r.missing.length / r.parts.length;
+  const found = mode === 'By day'
+    ? DAYS[day][2].map(n => all.find(r => r.name === n))
+    : all.filter(r => share(r) > 0).sort((x, y) => share(y) - share(x)).slice(0, 6);
+  const head = mode === 'By day'
+    ? `<div class="picks">${DAYS.map((d, i) => `<button class="qchip day ${i === day ? 'on' : ''}">${d[0]}</button>`).join('')}</div><p class="note">${DAYS[day][1]}</p>`
+    : found.length ? '' : '<p class="note">Add food to your list or pantry to see matches.</p>';
+  box.innerHTML = head + found.map(r => `
+    <details class="pcard" ${openRecipes.has(r.name) ? 'open' : ''}><summary>${r.name}</summary>
+      <p class="note">${r.c}, ${r.mins} minutes, serves 4. You have ${r.parts.length - r.missing.length} of ${r.parts.length} ingredients.</p>
+      <div class="picks"><button class="qchip t-ing">Ingredients</button><button class="qchip t-how">How to make</button></div>
+      <div class="p-ing"><ul>${r.parts.map(x => `<li>${has(x[1]) ? '✅ ' : ''}${x.join(' ')}</li>`).join('')}</ul>
+        ${r.missing.length ? '<button class="btn b-pri b-sm add">Add missing ingredients</button>' : ''}</div>
+      <div class="p-how">${r.steps.map((s, i) => `<div class="step"><div class="step-ico">${icon(s)}</div><div><strong>Step ${i + 1} of ${r.steps.length}</strong><br>${s}</div></div>`).join('')}
+        <a class="btn b-ghost b-sm" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent('how to make ' + r.name)}">Watch video tutorials</a></div>
     </details>`).join('');
+  box.querySelectorAll('.day').forEach((el, i) => el.onclick = () => { day = i; renderRecipes(); });
   box.querySelectorAll('details').forEach((d, n) => {
-    d.ontoggle = () => d.open ? openRecipes.add(d.dataset.name) : openRecipes.delete(d.dataset.name);
-    const btn = d.querySelector('button');
+    const r = found[n];
+    const show = how => {
+      how ? howTo.add(r.name) : howTo.delete(r.name);
+      d.querySelector('.p-how').hidden = !how;
+      d.querySelector('.p-ing').hidden = how;
+      d.querySelector('.t-how').classList.toggle('on', how);
+      d.querySelector('.t-ing').classList.toggle('on', !how);
+    };
+    show(howTo.has(r.name));
+    d.querySelector('.t-ing').onclick = () => show(false);
+    d.querySelector('.t-how').onclick = () => show(true);
+    d.ontoggle = () => d.open ? openRecipes.add(r.name) : openRecipes.delete(r.name);
+    const btn = d.querySelector('.add');
     if (btn) btn.onclick = () => {
-      parseAndAddItems(found[n].missing.join(', '));
-      // keep shelf-stable ingredients out of the cold sections
-      const shelf = /coconut|stock|curry|taco|garam|spaghetti|basmati|jasmine|arborio/;
+      parseAndAddItems(r.missing.join(', '));
+      const shelf = /coconut|stock|curry|taco|garam|spaghetti|basmati|jasmine|arborio|gravy|noodles/;
       items = items.map(i => shelf.test(i.name.toLowerCase()) ? { ...i, category: 'pantry' } : i);
       save(); render();
     };
   });
 }
+
+// styles for the tutorial steps
+document.head.insertAdjacentHTML('beforeend', '<style>.step{display:flex;gap:10px;margin-bottom:10px;font-size:13px;line-height:1.5}.step-ico{flex:0 0 44px;height:44px;border-radius:12px;background:var(--blue-soft);display:flex;align-items:center;justify-content:center;font-size:24px}.p-how a{text-decoration:none}</style>');
 
 // ---- Keep panels in step with the app ----
 const baseRender = render;
